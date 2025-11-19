@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoleFinder - Find Professional Emails</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card shadow">
+                    <div class="card-header bg-primary text-white text-center">
+                        <h2>🔍 RoleFinder</h2>
+                        <p class="mb-0">Find professional emails by role & company</p>
+                    </div>
+                    
+                    <div class="card-body">
+                        <form id="searchForm">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label">Company</label>
+                                    <input type="text" class="form-control" id="company" placeholder="Google" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Role</label>
+                                    <input type="text" class="form-control" id="role" placeholder="Data Scientist" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Position</label>
+                                    <input type="text" class="form-control" id="person" placeholder="Manager" required>
+                                </div>
+                            </div>
+                            
+                            <div class="text-center mt-4">
+                                <button type="submit" class="btn btn-primary btn-lg px-5">
+                                    <span id="searchText">Find Emails</span>
+                                    <div id="loadingSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></div>
+                                </button>
+                            </div>
+                        </form>
+                        
+                        <!-- Error Message -->
+                        <div id="errorMessage" class="alert alert-danger mt-3 d-none"></div>
+                    </div>
+                </div>
+                
+                <!-- Results Section -->
+                <div id="resultsSection" class="card mt-4 d-none">
+                    <div class="card-header bg-success text-white">
+                        <h5>Found <span id="resultCount">0</span> professionals</h5>
+                        <small class="text-white-50">Search: <span id="searchCriteria"></span></small>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Title</th>
+                                        <th>Email</th>
+                                        <th>Confidence</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="resultsTable">
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <div class="text-center mt-3">
+                            <small class="text-muted">For legitimate business use only | Powered by Hunter.io</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('searchForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const company = document.getElementById('company').value.trim();
+            const role = document.getElementById('role').value.trim();
+            const person = document.getElementById('person').value.trim();
+            
+            // Show loading
+            const searchText = document.getElementById('searchText');
+            const loadingSpinner = document.getElementById('loadingSpinner');
+            searchText.textContent = 'Searching...';
+            loadingSpinner.classList.remove('d-none');
+            
+            // Hide previous results/error
+            document.getElementById('resultsSection').classList.add('d-none');
+            document.getElementById('errorMessage').classList.add('d-none');
+            
+            try {
+                const response = await fetch('/api/emails', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ company, role, person })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.success) {
+                    displayResults(data.results, data.search_criteria);
+                } else {
+                    showError(data.error || 'Something went wrong');
+                }
+            } catch (error) {
+                showError('Network error. Please try again.');
+                console.error('Error:', error);
+            } finally {
+                // Reset button
+                searchText.textContent = 'Find Emails';
+                loadingSpinner.classList.add('d-none');
+            }
+        });
+        
+        function displayResults(results, criteria) {
+            const tableBody = document.getElementById('resultsTable');
+            const resultCount = document.getElementById('resultCount');
+            const searchCriteria = document.getElementById('searchCriteria');
+            
+            tableBody.innerHTML = '';
+            resultCount.textContent = results.length;
+            searchCriteria.textContent = criteria;
+            
+            if (results.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="5" class="text-center">No matching professionals found</td></tr>';
+            } else {
+                results.forEach((person, index) => {
+                    const row = tableBody.insertRow();
+                    row.innerHTML = `
+                        <td>${person.name}</td>
+                        <td>${person.title}</td>
+                        <td>
+                            <code class="text-primary">${person.email || 'Not found'}</code>
+                        </td>
+                        <td>
+                            <span class="badge bg-${person.confidence === 'high' ? 'success' : 'warning'}">
+                                ${person.confidence || 'Medium'}
+                            </span>
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary copy-email" 
+                                    data-email="${person.email || ''}" 
+                                    ${!person.email ? 'disabled' : ''}>
+                                📋 Copy
+                            </button>
+                        </td>
+                    `;
+                });
+                
+                // Add copy functionality
+                document.querySelectorAll('.copy-email').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const email = this.getAttribute('data-email');
+                        if (email && navigator.clipboard) {
+                            navigator.clipboard.writeText(email).then(() => {
+                                const originalText = this.textContent;
+                                this.textContent = '✅ Copied!';
+                                setTimeout(() => this.textContent = originalText, 2000);
+                            });
+                        }
+                    });
+                });
+            }
+            
+            document.getElementById('resultsSection').classList.remove('d-none');
+        }
+        
+        function showError(message) {
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('d-none');
+        }
+    </script>
+</body>
+</html>
